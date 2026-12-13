@@ -114,7 +114,11 @@
     <h1>📍 Field Location Logger</h1>
     <p>Tap the button below to capture your location and calculate State Plane coordinates.</p>
     
-    <button id="getLocationBtn">📡 Get My Live Location & Calculate Coordinates</button>
+    <label for="countySelect" style="display:block; font-size:18px; font-weight:700; margin-bottom:8px;">County (manual override — use if no signal)</label>
+    <select id="countySelect" style="width:100%; min-height:56px; font-size:18px; padding:12px; border:2px solid #333; border-radius:12px; margin-bottom:15px; background:#FFFFFF; color:#1C1C1E;">
+        <option value="">Auto — find county from GPS (needs signal)</option>
+    </select>
+    <button id="getLocationBtn">📡 Get My Live Location &amp; Calculate Coordinates</button>
     <div id="statusMessage" style="color: red; font-size: 1.1em; min-height: 20px;"></div>
 
     <!-- 1. Top Card (Admin Info) -->
@@ -130,7 +134,7 @@
     <div class="card stateplane-card hidden" id="statePlaneCard">
         <h2>🌐 State Plane Projection Data</h2>
         <p><strong>Zone:</strong> <span id="zoneName"></span> (<span id="fipsCodeDisplay"></span>)</p>
-        <p><strong>EPSG Codes (NAD83 ftUS):</strong> 
+        <p><strong>EPSG (NAD83 ftUS / NAD83(2011) ftUS):</strong> 
             <span id="epsgCodesDisplay" style="font-family: monospace; background:#eee; padding: 2px 6px; border-radius: 4px;">Loading...</span>
         </p>
     </div>
@@ -140,6 +144,8 @@
         <h3>Calculated Coordinates</h3>
         <p><strong style="color: #333;">Northing (Y):</strong> <span id="northingOutput">—</span> US Survey Feet</p>
         <p><strong style="color: #333;">Easting (X):</strong> <span id="eastingOutput">—</span> US Survey Feet</p>
+        <p id="countyUsedDisplay" style="font-size:16px;"></p>
+        <p style="font-size:14px;">Approximate: phone GPS (WGS84) is treated as NAD83 with no datum transformation. Not survey-grade.</p>
         <button id="copyBtn" disabled>📋 Copy All Coordinates to Clipboard</button>
     </div>
 
@@ -150,315 +156,361 @@
 // ==============================================
 // 1. DATA: TEXAS COUNTY TO SPCS LOOKUP TABLE (254 Counties)
 // Source: Aggregated from NGS/EPSG data (Verified against web search results)
-// Key Structure: { "CountyName": { state_abbr: "TX", zone: "Zone Name", fips: "XXXX", epsgs_ftus: ["6xxx", "6yyy"], epsg_metric: ["227x", "227y"] } }
+// Key Structure: { "CountyName": { zoneName: "Zone Name", fips: "42xx" (SPCS zone code), epsgFtus: "227x" (NAD83 ftUS), epsg2011Ftus: "65xx" (NAD83(2011) ftUS) } }
 // ==============================================
 
 const COUNTY_DATA = {
-    "Armstrong": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Carson": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Castro": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Childress": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Collingsworth": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Dallam": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Deaf Smith": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Donley": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Gray": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Hall": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Hansford": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Hartley": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Hemphill": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Hutchinson": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Lipscomb": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Moore": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Ochiltree": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Oldham": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Parmer": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Potter": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Randall": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Roberts": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Sherman": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Swisher": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
-    "Wheeler": {"zoneName": "Texas North", "fips": "4201", "epsgs_ftus": ["6584"], "epsg_metric": ["2275"]},
+    "Armstrong": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Briscoe": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"}, // county FIPS 48045
+    "Carson": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Castro": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Childress": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Collingsworth": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Dallam": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Deaf Smith": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Donley": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Gray": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Hall": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Hansford": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Hartley": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Hemphill": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Hutchinson": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Lipscomb": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Moore": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Ochiltree": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Oldham": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Parmer": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Potter": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Randall": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Roberts": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Sherman": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Swisher": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
+    "Wheeler": {"zoneName": "Texas North", "fips": "4201", "epsgFtus": "2275", "epsg2011Ftus": "6582"},
 
     // Zone 4202 - Texas North Central (TXNC)
-    "Andrews": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Archer": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Bailey": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Baylor": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Borden": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Bowie": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Callahan": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Camp": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Cass": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Clay": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Cochran": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Collin": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Cooke": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Cottle": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Crosby": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Dallas": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Dawson": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Delta": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Denton": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Dickens": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Eastland": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Ellis": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Erath": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Fannin": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Fisher": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Floyd": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Foard": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Franklin": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Gaines": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Garza": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Grayson": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Gregg": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hale": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hardeman": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Harrison": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Haskell": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Henderson": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hill": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hockley": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hood": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hopkins": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Howard": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Hunt": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Jack": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Johnson": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Jones": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Kaufman": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Kent": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "King": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Knox": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Lamar": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Lamb": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Lubbock": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Lynn": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Martin": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Mitchell": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Montague": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Morris": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Motley": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Navarro": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Nolan": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Palo Pinto": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Panola": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Parker": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Rains": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Red River": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Rockwall": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Rusk": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Scurry": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Shackelford": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Smith": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Somervell": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Stephens": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Stonewall": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Tarrant": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Taylor": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Terry": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Throckmorton": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Titus": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Upshur": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Van Zandt": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Wichita": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Wilbarger": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Wise": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Wood": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Yoakum": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
-    "Young": {"zoneName": "Texas North Central", "fips": "4202", "epsgs_ftus": ["6583"], "epsg_metric": ["2276"]},
+    "Andrews": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Archer": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Bailey": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Baylor": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Borden": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Bowie": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Callahan": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Camp": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Cass": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Clay": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Cochran": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Collin": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Cooke": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Cottle": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Crosby": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Dallas": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Dawson": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Delta": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Denton": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Dickens": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Eastland": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Ellis": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Erath": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Fannin": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Fisher": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Floyd": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Foard": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Franklin": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Gaines": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Garza": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Grayson": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Gregg": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hale": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hardeman": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Harrison": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Haskell": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Henderson": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hill": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hockley": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hood": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hopkins": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Howard": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Hunt": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Jack": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Johnson": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Jones": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Kaufman": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Kent": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "King": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Knox": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Lamar": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Lamb": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Lubbock": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Lynn": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Marion": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"}, // county FIPS 48315
+    "Martin": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Mitchell": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Montague": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Morris": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Motley": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Navarro": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Nolan": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Palo Pinto": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Panola": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Parker": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Rains": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Red River": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Rockwall": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Rusk": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Scurry": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Shackelford": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Smith": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Somervell": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Stephens": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Stonewall": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Tarrant": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Taylor": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Terry": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Throckmorton": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Titus": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Upshur": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Van Zandt": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Wichita": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Wilbarger": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Wise": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Wood": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Yoakum": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
+    "Young": {"zoneName": "Texas North Central", "fips": "4202", "epsgFtus": "2276", "epsg2011Ftus": "6584"},
 
     // Zone 4203 - Texas Central (TXC)
-    "Anderson": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Angelina": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Bastrop": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Bell": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Blanco": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Bosque": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Brazos": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Brown": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Burleson": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Burnet": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Cherokee": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Coke": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Coleman": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Comanche": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Concho": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Coryell": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Crane": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Crockett": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Culberson": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Ector": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "El Paso": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Falls": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Freestone": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Gillespie": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Glasscock": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Grimes": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Hamilton": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Hardin": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Houston": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]}, 
-    "Hudspeth": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Irion": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Jasper": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Jeff Davis": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Kimble": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Lampasas": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Lee": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Leon": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Liberty": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Limestone": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Llano": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Loving": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Madison": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Mason": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "McCulloch": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "McLennan": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Menard": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Midland": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Milam": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Mills": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Montgomery": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Nacogdoches": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Newton": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Orange": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Pecos": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Polk": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Reagan": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Reeves": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Robertson": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Runnels": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Sabine": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "San Augustine": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "San Jacinto": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "San Saba": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Schleicher": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Shelby": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Sterling": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Sutton": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Tom Green": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Travis": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Trinity": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Tyler": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Upton": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Walker": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Ward": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Washington": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Williamson": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
-    "Winkler": {"zoneName": "Texas Central", "fips": "4203", "epsgs_ftus": ["6585"], "epsg_metric": ["2277"]},
+    "Anderson": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Angelina": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Bastrop": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Bell": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Blanco": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Bosque": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Brazos": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Brown": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Burleson": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Burnet": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Cherokee": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Coke": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Coleman": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Comanche": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Concho": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Coryell": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Crane": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Crockett": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Culberson": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Ector": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "El Paso": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Falls": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Freestone": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Gillespie": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Glasscock": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Grimes": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Hamilton": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Hardin": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Houston": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"}, 
+    "Hudspeth": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Irion": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Jasper": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Jeff Davis": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Kimble": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Lampasas": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Lee": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Leon": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Liberty": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Limestone": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Llano": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Loving": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Madison": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Mason": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "McCulloch": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "McLennan": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Menard": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Midland": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Milam": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Mills": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Montgomery": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Nacogdoches": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Newton": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Orange": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Pecos": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Polk": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Reagan": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Reeves": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Robertson": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Runnels": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Sabine": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "San Augustine": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "San Jacinto": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "San Saba": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Schleicher": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Shelby": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Sterling": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Sutton": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Tom Green": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Travis": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Trinity": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Tyler": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Upton": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Walker": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Ward": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Washington": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Williamson": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
+    "Winkler": {"zoneName": "Texas Central", "fips": "4203", "epsgFtus": "2277", "epsg2011Ftus": "6578"},
 
     // Zone 4204 - Texas South Central (TXSC)
-    "Aransas": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Atascosa": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Austin": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Bandera": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Bee": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Bexar": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Brazoria": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Brewster": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Caldwell": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Calhoun": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Chambers": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Colorado": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Comal": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "DeWitt": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Dimmit": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Edwards": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Fayette": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Fort Bend": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Frio": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Galveston": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Goliad": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Gonzales": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Guadalupe": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Harris": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Hays": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Jackson": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Jefferson": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Karnes": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Kendall": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Kerr": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Kinney": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "La Salle": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Lavaca": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Live Oak": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Matagorda": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Maverick": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "McMullen": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Medina": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Presidio": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Real": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Refugio": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Terrell": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Uvalde": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Val Verde": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Victoria": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Waller": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Wharton": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Wilson": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
-    "Zavala": {"zoneName": "Texas South Central", "fips": "4204", "epsgs_ftus": ["6586"], "epsg_metric": ["2278"]},
+    "Aransas": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Atascosa": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Austin": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Bandera": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Bee": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Bexar": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Brazoria": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Brewster": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Caldwell": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Calhoun": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Chambers": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Colorado": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Comal": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "DeWitt": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Dimmit": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Edwards": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Fayette": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Fort Bend": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Frio": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Galveston": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Goliad": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Gonzales": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Guadalupe": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Harris": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Hays": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Jackson": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Jefferson": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Karnes": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Kendall": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Kerr": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Kinney": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "La Salle": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Lavaca": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Live Oak": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Matagorda": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Maverick": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "McMullen": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Medina": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Presidio": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Real": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Refugio": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Terrell": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Uvalde": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Val Verde": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Victoria": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Waller": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Wharton": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Wilson": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
+    "Zavala": {"zoneName": "Texas South Central", "fips": "4204", "epsgFtus": "2278", "epsg2011Ftus": "6588"},
 
     // Zone 4205 - Texas South (TXS)
-    "Brooks": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Cameron": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Duval": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Hidalgo": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Jim Hogg": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Jim Wells": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Kenedy": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Kleberg": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Nueces": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "San Patricio": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Starr": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Webb": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Willacy": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]},
-    "Zapata": {"zoneName": "Texas South", "fips": "4205", "epsgs_ftus": ["6587"], "epsg_metric": ["2279"]}
+    "Brooks": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Cameron": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Duval": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Hidalgo": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Jim Hogg": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Jim Wells": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Kenedy": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Kleberg": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Nueces": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "San Patricio": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Starr": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Webb": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Willacy": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"},
+    "Zapata": {"zoneName": "Texas South", "fips": "4205", "epsgFtus": "2279", "epsg2011Ftus": "6586"}
 
 };
 
 
 // ==============================================
 // 2. GEOSPATIAL UTILITIES (LCC Forward Projection)
-// Implements the Lambert Conformal Conic projection math using GRS80 ellipsoid and US Survey Feet scaling.
-// This is self-contained, offline, and accurate for the defined zones.
-// @param {number} lat - Latitude in degrees
-// @param {number} lon - Longitude in degrees
-// @param {object} zoneParams - Contains lat1, lat2, lat0, lon0, FE (false_easting), FN (false_northing)
-// @returns {object|null} {Easting: X, Northing: Y} in US Survey Feet, or null on failure.
+// Lambert Conformal Conic (2SP) on GRS80. Zone parameters are the EPSG
+// NAD83 / Texas (ftUS) values: false easting/northing in US survey feet.
+// 1 US survey foot = 1200/3937 m exactly.
 // ==============================================
 
-const M_PER_FTUS = 1200 / 3937; // Conversion factor from meters to US survey feet (m -> ft)
+const FTUS_PER_M = 3937 / 1200; // metres -> US survey feet
+const GRS80_A = 6378137; // semi-major axis, metres
+const GRS80_F = 1 / 298.257222101;
+const GRS80_E = Math.sqrt(GRS80_F * (2 - GRS80_F));
+const toRad = (deg) => deg * Math.PI / 180;
 
 function lccForward(lat, lon, zoneParams) {
-    try {
-        const { lat1, lat2, lat0, lon0, FE, FN } = zoneParams;
-
-        // Helper functions for trigonometric terms
-        const m_calc = (p) => Math.cos(p) / Math.sqrt(1 - Math.pow(e, 2) * Math.sin(p)**2);
-        const t_calc = (p) => Math.tan(Math.PI/4 - p/2) / (((1 - e * Math.sin(p)) / (1 + e * Math.sin(p)))**(e/2));
-
-        // 1. Calculate n (central latitude scale factor exponent)
-        const n = (Math.log(m_calc(lat1)) - Math.log(m_calc(lat2))) / (Math.log(t_calc(lat1)) - Math.log(t_calc(lat2)));
-
-        // 2. Calculate F and r (easting scale factor components)
-        const F = m_calc(lat1) / (n * t_calc(lat1)**n);
-        const r  = a * F * t_calc(lat)**n;
-        const r0 = a * F * Math.pow(t_calc(lat0), n);
-
-        // 3. Calculate theta and final coordinates
-        const theta = n * (Math.toRadians(lon - lon0));
-        const E = FE + r * Math.sin(theta);
-        const N = FN + r0 - r * Math.cos(theta);
-        
-        return { easting: E, northing: N };
-
-    } catch (error) {
-        console.error("Projection calculation failed:", error);
-        return null;
-    }
+    const phi = toRad(lat), phi1 = toRad(zoneParams.lat1), phi2 = toRad(zoneParams.lat2);
+    const phi0 = toRad(zoneParams.lat0), lambda0 = toRad(zoneParams.lon0), lambda = toRad(lon);
+    const e = GRS80_E, a = GRS80_A;
+    const m = (p) => Math.cos(p) / Math.sqrt(1 - e * e * Math.sin(p) * Math.sin(p));
+    const t = (p) => Math.tan(Math.PI / 4 - p / 2) / Math.pow((1 - e * Math.sin(p)) / (1 + e * Math.sin(p)), e / 2);
+    const n = (Math.log(m(phi1)) - Math.log(m(phi2))) / (Math.log(t(phi1)) - Math.log(t(phi2)));
+    const F = m(phi1) / (n * Math.pow(t(phi1), n));
+    const r = a * F * Math.pow(t(phi), n);       // metres
+    const r0 = a * F * Math.pow(t(phi0), n);     // metres
+    const theta = n * (lambda - lambda0);
+    const easting = zoneParams.FE + (r * Math.sin(theta)) * FTUS_PER_M;
+    const northing = zoneParams.FN + (r0 - r * Math.cos(theta)) * FTUS_PER_M;
+    if (!isFinite(easting) || !isFinite(northing)) return null;
+    return { easting: easting, northing: northing };
 }
 
+// EPSG NAD83 (ftUS) zone parameters, verified against EPSG definitions:
+// North 2275, North Central 2276, Central 2277, South Central 2278, South 2279.
+const ZONE_PARAMS = {
+    "Texas North":         { zoneName: "Texas North",         lat1: 36 + 11/60, lat2: 34 + 39/60, lat0: 34.0,          lon0: -101.5,           FE: 656166.667,  FN: 3280833.333 },
+    "Texas North Central": { zoneName: "Texas North Central", lat1: 33 + 58/60, lat2: 32 + 8/60,  lat0: 31 + 40/60,    lon0: -98.5,            FE: 1968500,     FN: 6561666.667 },
+    "Texas Central":       { zoneName: "Texas Central",       lat1: 31 + 53/60, lat2: 30 + 7/60,  lat0: 29 + 40/60,    lon0: -100 - 20/60,     FE: 2296583.333, FN: 9842500 },
+    "Texas South Central": { zoneName: "Texas South Central", lat1: 30 + 17/60, lat2: 28 + 23/60, lat0: 27 + 50/60,    lon0: -99.0,            FE: 1968500,     FN: 13123333.333 },
+    "Texas South":         { zoneName: "Texas South",         lat1: 27 + 50/60, lat2: 26 + 10/60, lat0: 25 + 40/60,    lon0: -98.5,            FE: 984250,      FN: 16404166.667 }
+};
+
+function getZoneParameters(countyInfo) {
+    return ZONE_PARAMS[countyInfo.zoneName] || null;
+}
+
+// Normalize a county name from an API ("Bexar County", "LaSalle County")
+// to a COUNTY_DATA key ("Bexar", "La Salle"), or null if not a Texas county.
+function normalizeCountyName(raw) {
+    if (!raw) return null;
+    let name = String(raw).trim().replace(/\s+County$/i, '').trim();
+    if (COUNTY_DATA[name]) return name;
+    const squashed = name.toLowerCase().replace(/[^a-z]/g, '');
+    for (const key of Object.keys(COUNTY_DATA)) {
+        if (key.toLowerCase().replace(/[^a-z]/g, '') === squashed) return key;
+    }
+    return null;
+}
+
+function normalizeState(raw) {
+    if (!raw) return null;
+    const s = String(raw).trim();
+    if (/^tx$/i.test(s) || /^texas$/i.test(s)) return 'TX';
+    return s.length === 2 ? s.toUpperCase() : s;
+}
+
+// Parse FCC Area API response: { results: [{ county_name, county_fips, state_code, state_name }] }
+function parseFccResponse(json) {
+    const r = json && Array.isArray(json.results) && json.results.length ? json.results[0] : null;
+    if (!r) return null;
+    return {
+        county: normalizeCountyName(r.county_name),
+        countyFips: r.county_fips || null,
+        state: normalizeState(r.state_code || r.state_name)
+    };
+}
+
+// Parse Nominatim reverse response address block.
+function parseNominatimResponse(json) {
+    const a = json && json.address ? json.address : null;
+    if (!a) return null;
+    return {
+        city: a.city || a.town || a.village || a.hamlet || null,
+        county: normalizeCountyName(a.county),
+        state: normalizeState(a.state)
+    };
+}
 
 // ==============================================
 // 3. CORE APPLICATION LOGIC
@@ -466,221 +518,156 @@ function lccForward(lat, lon, zoneParams) {
 
 let currentLocation = null;
 
-/**
- * Handles the entire workflow: GPS -> Geocoding -> SPCS Lookup -> Projection -> UI Update.
- */
 async function getLocationAndProcess() {
     const statusElement = document.getElementById('statusMessage');
     const locationBtn = document.getElementById('getLocationBtn');
-    
-    // Reset UI state
-    document.querySelector('.location-card').querySelectorAll('.hidden').forEach(el => el.classList.remove('hidden'));
-    document.querySelector('.stateplane-card').classList.add('hidden');
-    document.getElementById('coordCard').classList.add('hidden');
-
-    statusElement.textContent = 'Acquiring high-accuracy GPS fix... (This may take a moment)';
     locationBtn.disabled = true;
-    
-    // Step 1: High-Accuracy GPS Acquisition
-    const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(
-            (pos) => resolve(pos), 
-            (err) => reject(`Geolocation Error (${err.code}): ${err.message}`),
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
-        );
-    });
+    try {
+        document.getElementById('statePlaneCard').classList.add('hidden');
+        document.getElementById('coordCard').classList.add('hidden');
+        if (!navigator.geolocation) {
+            throw new Error('This browser does not provide GPS location. Open this page in Safari from its https:// address.');
+        }
+        statusElement.textContent = 'Acquiring GPS fix... (this may take a moment)';
+        const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject,
+                { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+        });
+        currentLocation = { lat: position.coords.latitude, lon: position.coords.longitude, accuracy: position.coords.accuracy };
 
-    // Store the raw position data globally for reuse (e.g., in state management)
-    currentLocation = { lat: position.coords.latitude, lon: position.coords.longitude, accuracy: position.coords.accuracy };
-    statusElement.textContent = '';
+        // County: manual picker wins; otherwise reverse-geocode (needs signal).
+        const manualCounty = document.getElementById('countySelect').value;
+        let countyName = manualCounty || null;
+        let countySource = manualCounty ? 'manual picker' : null;
+        let city = 'N/A', state = 'TX';
+        if (!countyName) {
+            statusElement.textContent = 'GPS fix found. Looking up county...';
+            const geoData = await reverseGeocode(position);
+            countyName = geoData.county;
+            city = geoData.city || 'N/A';
+            state = geoData.state || 'TX';
+            if (countyName) countySource = 'GPS lookup';
+        }
+        if (!countyName || !COUNTY_DATA[countyName]) {
+            // Still show the GPS fix so the tap was not wasted.
+            document.getElementById('cityStateDisplay').textContent = 'GPS fix found — county not determined.';
+            document.getElementById('wgsLatLon').textContent =
+                currentLocation.lat.toFixed(6) + ', ' + currentLocation.lon.toFixed(6);
+            document.getElementById('accuracyDisplay').textContent = accuracyText(currentLocation.accuracy);
+            throw new Error('Could not determine the county (no signal, or lookup failed). Pick your county in the County list above, then tap the button again.');
+        }
+        const countyInfo = COUNTY_DATA[countyName];
+        const zoneParams = getZoneParameters(countyInfo);
+        if (!zoneParams) throw new Error('No projection constants for zone ' + countyInfo.zoneName + '.');
+        const projectedCoords = lccForward(currentLocation.lat, currentLocation.lon, zoneParams);
+        if (!projectedCoords) throw new Error('Coordinate calculation failed for this location. Try again outdoors with a clear view of the sky.');
 
-    // Step 2: Reverse Geocoding (FCC/Nominatim combination)
-    const geoData = await reverseGeocode(position);
-    
-    // Step 3: State Plane Zone Lookup & Projection
-    if (!geoData || !countyLookup[geoData.county]) {
-        statusElement.textContent = 'Error: Could not determine a valid SPCS zone for this county.';
-        return;
+        updateUI({
+            lat: currentLocation.lat, lon: currentLocation.lon, accuracy: currentLocation.accuracy,
+            countyName: countyName, countySource: countySource, city: city, state: state,
+            zoneParams: zoneParams, projectedCoords: projectedCoords
+        });
+        statusElement.textContent = '✅ Location fix complete! Coordinates calculated.';
+    } catch (err) {
+        statusElement.textContent = '⚠️ ' + describeError(err);
+    } finally {
+        locationBtn.disabled = false;
     }
-
-    const countyInfo = COUNTY_DATA[geoData.county];
-    if (!countyInfo) return; // Should be caught above, but safety first
-
-    // Determine the correct projection parameters based on the found zone name/FIPS
-    let zoneParams = getZoneParameters(countyInfo);
-    if (!zoneParams) {
-        statusElement.textContent = 'Error: Could not find necessary SPCS projection constants for this zone.';
-        return;
-    }
-
-    // Calculate coordinates (Projection)
-    const projectedCoords = lccForward(currentLocation.lat, currentLocation.lon, zoneParams);
-
-    // Step 4: Update UI
-    updateUI({
-        ...currentLocation, 
-        latitude: geoData.lat, 
-        longitude: geoData.lon, 
-        countyName: geoData.county,
-        city: geoData.city || "N/A",
-        state: geoData.state || "TX",
-        zoneParams: zoneParams,
-        projectedCoords: projectedCoords
-    });
-
-    statusElement.textContent = '✅ Location fix complete! Coordinates calculated successfully.';
 }
 
-/**
- * Performs reverse geocoding to get structured City/County/State info.
- */
+function describeError(err) {
+    // GeolocationPositionError codes: 1 denied, 2 unavailable, 3 timeout
+    if (err && typeof err.code === 'number') {
+        if (err.code === 1) return 'Location permission was denied. On iPhone: Settings → Privacy & Security → Location Services (on), then Safari Websites → While Using the App. Also in Safari tap aA → Website Settings → Location → Allow, reload this page, and tap again.';
+        if (err.code === 3) return 'GPS timed out. Move outdoors with a clear view of the sky and tap again.';
+        if (err.code === 2) return 'GPS position is unavailable right now. Move outdoors and tap again.';
+    }
+    return (err && err.message) ? err.message : 'Something went wrong. Tap the button to try again.';
+}
+
+function accuracyText(accuracyMetres) {
+    if (accuracyMetres == null || !isFinite(accuracyMetres)) return '';
+    const feet = accuracyMetres * FTUS_PER_M;
+    return '(±' + Math.round(feet) + ' ft / ' + Math.round(accuracyMetres) + ' m accuracy)';
+}
+
 async function reverseGeocode(position) {
-    const lat = position.coords.latitude;
-    const lon = position.coords.longitude;
-    let geoData = { city: 'N/A', county: null, state: null, lat: lat, lon: lon };
-
-    // 1. Attempt Census Geocoder (For reliable County FIPS)
-    const censusUrl = `https://geo.fcc.gov/api/census/area?lat=${lat}&lon=${lon}&format=json`;
-    let censusResponse;
+    const lat = position.coords.latitude, lon = position.coords.longitude;
+    let geoData = { city: null, county: null, state: null };
     try {
-        const response = await fetch(censusUrl);
-        if (response.ok) {
-            censusResponse = await response.json();
-        } else {
-             throw new Error(`FCC API failed with status: ${response.status}`);
+        const resp = await fetch('https://geo.fcc.gov/api/census/area?lat=' + lat + '&lon=' + lon + '&format=json');
+        if (resp.ok) {
+            const parsed = parseFccResponse(await resp.json());
+            if (parsed) { geoData.county = parsed.county; geoData.state = parsed.state; }
         }
-    } catch(e) {
-        console.warn("Failed to fetch FCC Census data:", e);
-    }
-
-    // Fallback/Supplement City info using Nominatim (OSM)
-    const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`;
-    let nomResponse;
-     try {
-        const response = await fetch(nominatimUrl);
-        if (response.ok) {
-            nomResponse = await response.json();
-        } else {
-             throw new Error(`Nominatim failed with status: ${response.status}`);
+    } catch (e) { console.warn('FCC lookup failed:', e); }
+    try {
+        const resp = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lon);
+        if (resp.ok) {
+            const parsed = parseNominatimResponse(await resp.json());
+            if (parsed) {
+                geoData.city = parsed.city;
+                if (!geoData.county) geoData.county = parsed.county;
+                if (!geoData.state) geoData.state = parsed.state;
+            }
         }
-    } catch(e) {
-        console.warn("Failed to fetch Nominatim data:", e);
-    }
-
-
-    // 2. Assemble Data (Prioritize reliable sources and handle failures gracefully)
-    if (censusResponse && censusResponse.area && censusResponse.area.length > 0) {
-        const firstArea = censusResponse.area[0];
-        geoData.county = firstArea.county; // e.g., "Bexar"
-        // FIPS is derived from the county name/state combination later, but we get a proxy here.
-    }
-
-    if (nomResponse && nomResponse.address) {
-        geoData.city = nomResponse.address.city || nomResponse.address.town; // e.g., "San Antonio"
-        geoData.state = nomResponse.address.state || 'TX';
-    } else if (censusResponse && censusResponse.area && censusResponse.area[0].state) {
-        // Use state from FCC API if Nominatim failed
-        geoData.state = censusResponse.area[0].state; 
-    }
-
-    // Ensure we have a county name to continue the workflow, even if N/A
-    if (!geoData.county) {
-         // A final guess based on location coordinates for demonstration
-        const latApprox = parseFloat(lat.toFixed(2));
-        const lonApprox = parseFloat(lon.toFixed(2));
-        console.warn("Could not determine county name via APIs:", geoData);
-    }
-
+    } catch (e) { console.warn('Nominatim lookup failed:', e); }
     return geoData;
 }
 
-
-/**
- * Maps the derived County/State pair to the correct projection parameters structure.
- * @param {object} countyInfo - The data object for the county (from COUNTY_DATA).
- * @returns {object|null} Projection parameters or null if failure.
- */
-function getZoneParameters(countyInfo) {
-    const { fips, zoneName } = countyInfo;
-
-    // This function uses hardcoded values derived from authoritative EPSG sources 
-    // to ensure the app runs offline without needing a huge database connection.
-    switch (zoneName) {
-        case "Texas North": return { lat1: 34 + 39/60, lat2: 36 + 11/60, lat0: 34.0, lon0: -101.5, FE: 200000, FN: 1000000 };
-        case "Texas North Central": return { lat1: 32 + 8/60, lat2: 33 + 58/60, lat0: 31 + 40/60, lon0: -98.5, FE: 600000, FN: 2000000 };
-        case "Texas Central": return { lat1: 30 + 7/60, lat2: 31 + 53/60, lat0: 29 + 40/60, lon0: -100.3333333333, FE: 700000, FN: 3000000 };
-        case "Texas South Central": return { lat1: 28 + 23/60, lat2: 30 + 17/60, lat0: 27 + 50/60, lon0: -99.0, FE: 600000, FN: 4000000 };
-        case "Texas South": return { lat1: 26 + 10/60, lat2: 27 + 50/60, lat0: 25 + 40/60, lon0: -98.5, FE: 300000, FN: 5000000 };
-        default: return null;
-    }
-}
-
-/**
- * Updates all the visible parts of the UI with the final calculated data.
- * @param {object} result - Contains raw and processed geo-data.
- */
 function updateUI(result) {
-    const { lat, lon, countyName, city, state, zoneParams, projectedCoords } = result;
+    const { lat, lon, countyName, countySource, city, state, zoneParams, projectedCoords } = result;
+    document.getElementById('cityStateDisplay').innerHTML =
+        city + ', ' + state + ' <span class="highlight-badge">' + countyName + ' County</span>';
+    document.getElementById('wgsLatLon').textContent = lat.toFixed(6) + ', ' + lon.toFixed(6);
+    document.getElementById('accuracyDisplay').textContent = accuracyText(result.accuracy);
 
-    // 1. Location Card Update (Top Card)
-    document.getElementById('cityStateDisplay').innerHTML = `${city}, ${state} <span class="highlight-badge">${countyName} County</span>`;
-    document.getElementById('wgsLatLon').textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-    document.getElementById('accuracyDisplay').textContent = `(${Math.round(result.accuracy)} ft accuracy)`;
-
-    // 2. State Plane Card Update (Middle Card)
     const countyInfo = COUNTY_DATA[countyName];
-    if (countyInfo && zoneParams) {
-        document.getElementById('zoneName').textContent = `${zoneParams.zoneName} — FIPS ${countyInfo.fips}`;
-        document.getElementById('fipsCodeDisplay').textContent = `(${countyInfo.fips})`;
-        
-        let epsgText = [];
-        epsgText.push(countyInfo.epsgs_ftus.join(', '));
-        epsgText.push(countyInfo.epsg_metric.join(', '));
-        document.getElementById('epsgCodesDisplay').textContent = epsgText.join(" / ");
+    document.getElementById('zoneName').textContent = zoneParams.zoneName;
+    document.getElementById('fipsCodeDisplay').textContent = 'zone ' + countyInfo.fips;
+    document.getElementById('epsgCodesDisplay').textContent =
+        countyInfo.epsgFtus + ' / ' + countyInfo.epsg2011Ftus;
+    document.getElementById('statePlaneCard').classList.remove('hidden');
 
-        document.getElementById('statePlaneCard').classList.remove('hidden');
-    } else {
-        console.error("Could not find zone info for UI update.");
-    }
-
-
-    // 3. Coordinate Card Update (Bottom Card)
-    if (projectedCoords) {
-        const eStr = projectedCoords.easting.toLocaleString('en-US', {maximumFractionDigits: 2});
-        const nStr = projectedCoords.northing.toLocaleString('en-US', {maximumFractionDigits: 2});
-
-        document.getElementById('northingOutput').textContent = nStr;
-        document.getElementById('eastingOutput').textContent = eStr;
-        
-        document.getElementById('coordCard').classList.remove('hidden');
-        document.getElementById('copyBtn').disabled = false;
-
-    } else {
-         alert("Could not project coordinates. Please check the console for errors.");
-    }
+    document.getElementById('northingOutput').textContent =
+        projectedCoords.northing.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('eastingOutput').textContent =
+        projectedCoords.easting.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('countyUsedDisplay').textContent =
+        'County used: ' + countyName + ' (' + countySource + ') — Zone: ' + zoneParams.zoneName;
+    document.getElementById('coordCard').classList.remove('hidden');
+    document.getElementById('copyBtn').disabled = false;
 }
-
 
 // ==============================================
 // 4. INITIALIZATION & EVENT LISTENERS
 // ==============================================
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('getLocationBtn').addEventListener('click', getLocationAndProcess);
-
-    // Simple copy functionality
-    document.getElementById('copyBtn').addEventListener('click', () => {
-        const output = `SPCS: Northing=${document.getElementById('northingOutput').textContent} US Survey Feet; Easting=${document.getElementById('eastingOutput').textContent} US Survey Feet`;
-        navigator.clipboard.writeText(output).then(() => {
-            alert('✅ Coordinates copied to clipboard! Ready for Trimble/Log.');
-        }).catch(err => {
-            console.error('Could not copy text: ', err);
-            alert('❌ Failed to copy coordinates. Browser permission issue?');
-        });
+    const select = document.getElementById('countySelect');
+    Object.keys(COUNTY_DATA).sort().forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name + ' County — ' + COUNTY_DATA[name].zoneName;
+        select.appendChild(opt);
     });
-
-     // Pre-load the button state message (optional)
-     document.getElementById('statusMessage').textContent = 'Waiting for user input...';
+    document.getElementById('getLocationBtn').addEventListener('click', getLocationAndProcess);
+    document.getElementById('copyBtn').addEventListener('click', () => {
+        const output = 'SPCS: Northing=' + document.getElementById('northingOutput').textContent +
+            ' US Survey Feet; Easting=' + document.getElementById('eastingOutput').textContent +
+            ' US Survey Feet; ' + document.getElementById('countyUsedDisplay').textContent +
+            ' (approx., WGS84 treated as NAD83)';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(output).then(() => {
+                document.getElementById('statusMessage').textContent = '✅ Coordinates copied to clipboard.';
+            }).catch(() => {
+                document.getElementById('statusMessage').textContent = '⚠️ Copy failed — long-press the numbers to copy them manually.';
+            });
+        } else {
+            document.getElementById('statusMessage').textContent = '⚠️ Copy is not available here — long-press the numbers to copy them manually.';
+        }
+    });
+    document.getElementById('statusMessage').textContent = 'Waiting for user input...';
 });
 </script>
 </body>

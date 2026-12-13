@@ -1,6 +1,6 @@
-# 📍 Texas Field GeoLogger PWA
+# 📍 Texas Field GeoLogger
 
-This Progressive Web App (PWA) is a lightweight, offline-capable mobile tool designed for field workers to accurately capture location data and transform standard GPS coordinates (WGS84 Lat/Lon) into **NAD83 State Plane Coordinate System (SPCS)** units in US Survey Feet.
+This is a lightweight single-page mobile tool (index.html, no install/offline cache yet) designed for field workers to accurately capture location data and transform standard GPS coordinates (WGS84 Lat/Lon) into **NAD83 State Plane Coordinate System (SPCS)** units in US Survey Feet.
 
 The application's core function is to resolve the administrative context of any given GPS point, allowing immediate identification of the correct State Plane zone parameters needed for accurate survey calculations.
 
@@ -8,7 +8,7 @@ The application's core function is to resolve the administrative context of any 
 
 The process follows a five-step geo-spatial pipeline:
 
-1.  **GPS Capture (Hardware):** Captures raw latitude, longitude, and horizontal accuracy ($\pm$ ft).
+1.  **GPS Capture (Hardware):** Captures raw latitude, longitude, and horizontal accuracy.
 2.  **Reverse Geocoding (API Call):** Uses free public APIs (FCC Census & OpenStreetMap) to resolve the raw coordinates into structured administrative fields: **City, County Name, State**. This is crucial because standard GPS data hides the county boundary information needed for SPCS zoning.
 3.  **SPCS Zone Lookup (Local JSON):** The application uses an embedded local lookup table containing all 254 Texas counties. Based on the determined `County + State`, it identifies the correct **Zone Name, FIPS Code, and official EPSG Codes**.
 4.  **Coordinate Projection (Offline Math):** Using the identified zone's parameters and the raw Lat/Lon, a custom Lambert Conformal Conic (LCC) projection algorithm converts the WGS84 coordinates into the specific NAD83 SPCS Northing (Y) and Easting (X) values in **US Survey Feet**.
@@ -26,13 +26,13 @@ The process follows a five-step geo-spatial pipeline:
 *   **Administrative Context:** City, County (Highlighted), State.
 *   **State Plane Information:**
     *   Zone Name (e.g., Texas South Central)
-    *   County FIPS Code (e.g., 4204)
-    *   Official EPSG Codes for both NAD83 ftUS and metric definitions.
+    *   SPCS Zone Code (e.g., 4204 for Texas South Central)
+    *   EPSG codes for NAD83 ftUS and NAD83(2011) ftUS definitions.
 *   **Projected Coordinates:** Northing (Y) / Easting (X) in US Survey Feet.
 
 ### ✨ Key Architectural Advantages:
-*   **Offline Reliability:** The entire county lookup table is embedded within the `index.html` file, ensuring that the zoning step works instantly, even without cell service.
-*   **High Accuracy:** Uses established NAD83(2011) SPCS definitions validated by authoritative sources (EPSG/NGS).
+*   **No-signal fallback:** The county lookup table (all 254 counties) and projection math are embedded in `index.html`. Automatic county lookup needs signal (FCC/OpenStreetMap), but a manual county picker lets you calculate with no signal after a GPS fix.
+*   **Approximate output:** Zone parameters follow the EPSG NAD83 (ftUS) definitions. Phone GPS (WGS84) is treated as NAD83 with no datum transformation, so results are approximate and not survey-grade.
 
 ---
 
@@ -45,7 +45,7 @@ For this tool to function as a reliable mobile app, it **must be hosted over HTT
 
 ### ⚠️ Usage Notes:
 *   **Mobile Testing:** Always test on a mobile device (iPhone/Android) after hosting it online for the best GPS experience.
-*   **PWA Install:** On iOS Safari, use the **Share $\rightarrow$ Add to Home Screen** function.
+*   **Home Screen:** Only after it works at the hosted https address, use Safari **Share → Add to Home Screen** so the shortcut points at the hosted page. Adding the GitHub file page to the Home Screen will not work.
 *   **Data Latency:** The City/County resolution step relies on external APIs and may occasionally return 'N/A' if network service is unavailable or the API endpoint changes.
 
 ---
