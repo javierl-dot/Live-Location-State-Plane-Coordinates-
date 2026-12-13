@@ -9,6 +9,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#007AFF">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <meta name="apple-mobile-web-app-title" content="GeoLogger">
 
     <style>
         :root {
@@ -668,6 +671,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     document.getElementById('statusMessage').textContent = 'Waiting for user input...';
+    // Offline cache: after one load with signal, the page opens without
+    // signal and the manual county picker + State Plane math still work.
+    // Automatic county lookup still needs signal.
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
 });
 </script>
 </body>

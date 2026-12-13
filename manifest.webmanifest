@@ -1,0 +1,1 @@
+{"background_color":"#FFFFFF","description":"Capture GPS latitude/longitude, Texas county, and NAD83 State Plane coordinates in US survey feet.","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"name":"TX Field GeoLogger","scope":"./","short_name":"GeoLogger","start_url":"./index.html","theme_color":"#007AFF"}

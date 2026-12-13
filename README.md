@@ -1,6 +1,6 @@
 # 📍 Texas Field GeoLogger
 
-This is a lightweight single-page mobile tool (index.html, no install/offline cache yet) designed for field workers to accurately capture location data and transform standard GPS coordinates (WGS84 Lat/Lon) into **NAD83 State Plane Coordinate System (SPCS)** units in US Survey Feet.
+This is a lightweight single-page mobile tool (index.html with a service-worker offline cache and web app manifest) designed for field workers to accurately capture location data and transform standard GPS coordinates (WGS84 Lat/Lon) into **NAD83 State Plane Coordinate System (SPCS)** units in US Survey Feet.
 
 The application's core function is to resolve the administrative context of any given GPS point, allowing immediate identification of the correct State Plane zone parameters needed for accurate survey calculations.
 
@@ -31,7 +31,7 @@ The process follows a five-step geo-spatial pipeline:
 *   **Projected Coordinates:** Northing (Y) / Easting (X) in US Survey Feet.
 
 ### ✨ Key Architectural Advantages:
-*   **No-signal fallback:** The county lookup table (all 254 counties) and projection math are embedded in `index.html`. Automatic county lookup needs signal (FCC/OpenStreetMap), but a manual county picker lets you calculate with no signal after a GPS fix.
+*   **No-signal fallback:** The county lookup table (all 254 counties) and projection math are embedded in `index.html`. Automatic county lookup needs signal (FCC/OpenStreetMap), but a manual county picker lets you calculate with no signal after a GPS fix. After one load with signal, the service worker caches the page so the Home Screen app opens with no signal.
 *   **Approximate output:** Zone parameters follow the EPSG NAD83 (ftUS) definitions. Phone GPS (WGS84) is treated as NAD83 with no datum transformation, so results are approximate and not survey-grade.
 
 ---
@@ -45,7 +45,7 @@ For this tool to function as a reliable mobile app, it **must be hosted over HTT
 
 ### ⚠️ Usage Notes:
 *   **Mobile Testing:** Always test on a mobile device (iPhone/Android) after hosting it online for the best GPS experience.
-*   **Home Screen:** Only after it works at the hosted https address, use Safari **Share → Add to Home Screen** so the shortcut points at the hosted page. Adding the GitHub file page to the Home Screen will not work.
+*   **Home Screen:** Only after it works at the hosted https address, use Safari **Share → Add to Home Screen** so the shortcut points at the hosted page. Adding the GitHub file page to the Home Screen will not work. After adding it, open it once with signal so the offline cache installs.
 *   **Data Latency:** The City/County resolution step relies on external APIs and may occasionally return 'N/A' if network service is unavailable or the API endpoint changes.
 
 ---
